@@ -37,7 +37,7 @@ abstract final class AppConstants {
   // Phase 2 Android notification channels
   static const String notificationChannelId = 'taskmate_reminders_v1';
   static const String alertChannelId = 'taskmate_alerts_v1';
-  static const String alarmChannelId = 'taskmate_alarm_channel_v1';
+  static const String alarmChannelId = 'taskmate_alarm_channel_v2';
   static const String notificationChannelGroupId = 'taskmate_reminders';
 
   /// Upper bound of delivered-notification history entries kept on device.

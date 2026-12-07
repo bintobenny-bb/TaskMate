@@ -30,6 +30,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.hasExtra("openAlarmTaskId") == true || AlarmStore.getActiveAlarm(applicationContext) != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            }
+        }
         handleAlarmIntent(intent, emitLive = false)
     }
 

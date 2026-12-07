@@ -145,7 +145,7 @@ object AlarmDelivery {
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
                     "${spec.priority.uppercase()} priority task\n${spec.reason}\n" +
-                        "Deadline: ${formatDue(spec.dueDateTimeIso)}",
+                        "Deadline: ${AlarmNotifications.formatDueIso(spec.dueDateTimeIso)}",
                 ),
             )
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -243,16 +243,4 @@ object AlarmDelivery {
         nm.createNotificationChannel(channel)
     }
 
-    private fun formatDue(iso: String): String {
-        if (iso.isEmpty()) return "—"
-        return try {
-            val instant = java.time.Instant.parse(iso)
-            val local = instant.atZone(java.time.ZoneId.systemDefault())
-            java.time.format.DateTimeFormatter
-                .ofPattern("d MMM yyyy, h:mm a")
-                .format(local)
-        } catch (_: Exception) {
-            iso
-        }
-    }
 }

@@ -435,6 +435,9 @@ class AlarmForegroundService : Service() {
         stopPlaybackResources()
         AlarmStore.setActiveAlarm(this, null)
         AlarmChannelBridge.emitAlarmStopped(currentTaskId)
+        sendBroadcast(
+            Intent(AlarmActivity.ACTION_ALARM_STOPPED).setPackage(packageName),
+        )
         currentTaskId = null
         currentAlarmId = -1
         currentOccurrenceKey = null
@@ -462,6 +465,12 @@ class AlarmForegroundService : Service() {
         fun stop(context: Context) {
             AlarmStore.setActiveAlarm(context, null)
             AlarmChannelBridge.emitAlarmStopped(null)
+            try {
+                context.sendBroadcast(
+                    Intent(AlarmActivity.ACTION_ALARM_STOPPED).setPackage(context.packageName),
+                )
+            } catch (_: Exception) {
+            }
             try {
                 context.stopService(Intent(context, AlarmForegroundService::class.java))
             } catch (_: Exception) {

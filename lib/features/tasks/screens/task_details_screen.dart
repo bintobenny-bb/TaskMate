@@ -26,11 +26,34 @@ class TaskDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tasksAsync = ref.watch(tasksProvider);
+    if (tasksAsync.isLoading && tasksAsync.asData == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Task Details')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
     final task = ref.watch(taskByIdProvider(taskId));
     if (task == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Task Details')),
-        body: const Center(child: Text('This task is no longer available.')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('This task is no longer available.'),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: const Text('Go Back'),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
 

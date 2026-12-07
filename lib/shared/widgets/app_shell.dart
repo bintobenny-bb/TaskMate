@@ -40,6 +40,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   StreamSubscription<void>? _deliverySub;
   StreamSubscription<Map<dynamic, dynamic>>? _alarmEventSub;
   bool _isAlarmRouteOpen = false;
+  Route<dynamic>? _activeAlarmRoute;
 
   @override
   void initState() {
@@ -56,6 +57,50 @@ class _AppShellState extends ConsumerState<AppShell> {
     final notifService = ref.read(notificationServiceProvider);
     final bridge = ref.read(nativeAlarmBridgeProvider);
 
+    if (bridge.isSupported) {
+      final (active, nativeLaunchTaskId) = await (
+        bridge.getActiveAlarm(),
+        bridge.consumeLaunchAlarmTaskId(),
+      ).wait;
+      if (active != null) {
+        ref.read(activeAlarmProvider.notifier).setAlarm(active);
+      } else if (nativeLaunchTaskId != null && nativeLaunchTaskId.isNotEmpty) {
+        ref.read(pendingTapTaskIdProvider.notifier).setTaskId(
+              nativeLaunchTaskId,
+            );
+      }
+
+      _alarmEventSub = bridge.alarmEventsStream.listen((event) {
+        final type = event['type'] as String?;
+        if (type == 'alarm_started' && event['alarm'] is Map) {
+          final payload = NativeAlarmPayload.fromMap(
+            event['alarm'] as Map<dynamic, dynamic>,
+          );
+          ref.read(activeAlarmProvider.notifier).setAlarm(payload);
+          ref.read(tasksProvider.notifier).reconcileReminders();
+        } else if (type == 'alarm_stopped') {
+          ref.read(activeAlarmProvider.notifier).clear();
+          _closeAlarmRouteIfOpen();
+          ref.read(tasksProvider.notifier).reconcileReminders();
+        } else if (type == 'alarm_action') {
+          final action = event['action'] as String?;
+          final taskId = event['taskId'] as String?;
+          if (action == 'open_task' && taskId != null && taskId.isNotEmpty) {
+            ref.read(pendingTapTaskIdProvider.notifier).setTaskId(taskId);
+            return;
+          }
+          ref.read(activeAlarmProvider.notifier).clear();
+          _closeAlarmRouteIfOpen();
+          if (action == 'complete' && taskId != null && taskId.isNotEmpty) {
+            ref
+                .read(tasksProvider.notifier)
+                .setTaskStatus(taskId, TaskStatus.completed);
+          }
+          ref.read(tasksProvider.notifier).reconcileReminders();
+        }
+      });
+    }
+
     if (notifService is AndroidNotificationService) {
       await notifService.initialize();
 
@@ -71,53 +116,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         ref.read(pendingTapTaskIdProvider.notifier).setTaskId(launchTaskId);
       }
 
-      final nativeLaunchTaskId = await notifService.consumeLaunchAlarmTaskId();
-      if (nativeLaunchTaskId != null && nativeLaunchTaskId.isNotEmpty) {
-        final active = await notifService.getActiveAlarm();
-        if (active != null) {
-          ref.read(activeAlarmProvider.notifier).setAlarm(active);
-        } else {
-          ref.read(pendingTapTaskIdProvider.notifier).setTaskId(
-                nativeLaunchTaskId,
-              );
-        }
-      }
-
       // Request notification permission politely on first launch on Android 13+
       final perms = await notifService.checkPermissions();
       if (!perms.canDeliver) {
         await notifService.requestNotificationPermission();
       }
-    }
-
-    if (bridge.isSupported) {
-      _alarmEventSub = bridge.alarmEventsStream.listen((event) {
-        final type = event['type'] as String?;
-        if (type == 'alarm_started' && event['alarm'] is Map) {
-          final payload = NativeAlarmPayload.fromMap(
-            event['alarm'] as Map<dynamic, dynamic>,
-          );
-          ref.read(activeAlarmProvider.notifier).setAlarm(payload);
-          ref.read(tasksProvider.notifier).reconcileReminders();
-        } else if (type == 'alarm_stopped') {
-          ref.read(activeAlarmProvider.notifier).clear();
-          ref.read(tasksProvider.notifier).reconcileReminders();
-        } else if (type == 'alarm_action') {
-          final action = event['action'] as String?;
-          final taskId = event['taskId'] as String?;
-          if (action == 'open_task' && taskId != null && taskId.isNotEmpty) {
-            ref.read(pendingTapTaskIdProvider.notifier).setTaskId(taskId);
-            return;
-          }
-          ref.read(activeAlarmProvider.notifier).clear();
-          if (action == 'complete' && taskId != null && taskId.isNotEmpty) {
-            ref
-                .read(tasksProvider.notifier)
-                .setTaskStatus(taskId, TaskStatus.completed);
-          }
-          ref.read(tasksProvider.notifier).reconcileReminders();
-        }
-      });
     }
 
     await ref.read(tasksProvider.notifier).reconcileReminders();
@@ -141,21 +144,53 @@ class _AppShellState extends ConsumerState<AppShell> {
     _isAlarmRouteOpen = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => AlarmScreen(alarm: alarm),
-        ),
+      final route = MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => AlarmScreen(alarm: alarm),
       );
+      _activeAlarmRoute = route;
+      await Navigator.of(context).push(route);
+      if (identical(_activeAlarmRoute, route)) {
+        _activeAlarmRoute = null;
+      }
       _isAlarmRouteOpen = false;
     });
   }
 
+  void _closeAlarmRouteIfOpen() {
+    final route = _activeAlarmRoute;
+    if (route == null || !mounted) return;
+    if (route.isActive) {
+      Navigator.of(context).removeRoute(route);
+    }
+    _activeAlarmRoute = null;
+    _isAlarmRouteOpen = false;
+  }
+
   void _openTappedTask(String taskId) {
     if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       ref.read(pendingTapTaskIdProvider.notifier).clear();
+      if (taskId == 'test_alarm_task') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Test Alarm verification — not linked to a saved task.'),
+          ),
+        );
+        return;
+      }
+      final tasks = await ref.read(tasksProvider.future);
+      if (!mounted) return;
+      final exists = tasks.any((t) => t.id == taskId);
+      if (!exists) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This task was deleted or is no longer available.'),
+          ),
+        );
+        return;
+      }
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => TaskDetailsScreen(taskId: taskId),

@@ -297,5 +297,14 @@ void main() {
       find.text('Foreground service blocked by OEM background policy'),
       findsOneWidget,
     );
+
+    await tester.tap(find.text('Background Alarm'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Task "Background Alarm" is no longer in your task list.'),
+      findsOneWidget,
+    );
+    expect(find.text('This task is no longer available.'), findsNothing);
   });
 }

@@ -26,10 +26,11 @@ object AlarmNotifications {
     const val CHANNEL_ALERT = "taskmate_alerts_v1"
 
     /**
-     * Ongoing foreground service alarm channel.
-     * Kept silent because [AlarmForegroundService] plays custom WAV audio directly on USAGE_ALARM.
+     * Ongoing foreground service alarm channel (v2).
+     * Vibration is enabled on the channel so Android/OEM SystemUI treats it as alerting
+     * and shows heads-up pop-up banners, while [AlarmForegroundService] plays WAV audio on USAGE_ALARM.
      */
-    const val CHANNEL = "taskmate_alarm_channel_v1"
+    const val CHANNEL = "taskmate_alarm_channel_v2"
 
     /**
      * Audible fallback channel used when background startForeground() is blocked by OS/OEM.
@@ -50,7 +51,10 @@ object AlarmNotifications {
                     description = "Ongoing notification for active foreground deadline alarms"
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                     setSound(null, null)
-                    enableVibration(false)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 300, 200, 300)
+                    enableLights(true)
+                    setBypassDnd(true)
                 },
             )
         }
@@ -172,7 +176,8 @@ object AlarmNotifications {
     ): android.app.Notification {
         ensureChannels(context)
 
-        val openIntent = Intent(context, MainActivity::class.java).apply {
+        val contentTarget = if (ongoing) AlarmActivity::class.java else MainActivity::class.java
+        val openIntent = Intent(context, contentTarget).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -183,6 +188,20 @@ object AlarmNotifications {
             context,
             spec.alarmId + 10000,
             openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val fullScreenIntent = Intent(context, AlarmActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("openAlarmTaskId", spec.taskId)
+            putExtra("openAlarmSpecJson", spec.toJson().toString())
+        }
+        val fullScreenPendingIntent = PendingIntent.getActivity(
+            context,
+            spec.alarmId + 15000,
+            fullScreenIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -250,7 +269,7 @@ object AlarmNotifications {
             .addAction(0, "Mark Done", completePi)
 
         if (spec.fullScreen) {
-            builder.setFullScreenIntent(openPendingIntent, true)
+            builder.setFullScreenIntent(fullScreenPendingIntent, true)
         }
 
         if (channelId == CHANNEL_FALLBACK) {
@@ -272,6 +291,26 @@ object AlarmNotifications {
             nm.cancel(alarmId)
             nm.cancel(FOREGROUND_NOTIFICATION_ID)
         } catch (_: Exception) {
+        }
+    }
+
+    fun formatDueIso(iso: String): String {
+        if (iso.isBlank()) return "Soon"
+        return try {
+            val instant = java.time.Instant.parse(iso)
+            val local = instant.atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+            java.time.format.DateTimeFormatter
+                .ofPattern("d MMM yyyy, h:mm a")
+                .format(local)
+        } catch (_: Exception) {
+            try {
+                val local = java.time.LocalDateTime.parse(iso)
+                java.time.format.DateTimeFormatter
+                    .ofPattern("d MMM yyyy, h:mm a")
+                    .format(local)
+            } catch (_: Exception) {
+                iso
+            }
         }
     }
 

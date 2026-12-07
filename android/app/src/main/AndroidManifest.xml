@@ -40,6 +40,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Zero-delay native alarm screen for locked / cold-start wakeups -->
+        <activity
+            android:name=".alarm.AlarmActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
         <!-- flutter_local_notifications scheduled receivers -->
         <receiver
             android:exported="false"

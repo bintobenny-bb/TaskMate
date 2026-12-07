@@ -27,14 +27,13 @@ class AlarmActionReceiver : BroadcastReceiver() {
                     .takeIf { it > 0 }
                     ?: AlarmStore.getSnoozeMinutes(context)
 
-                AlarmForegroundService.stop(context)
-                if (alarmId >= 0) AlarmNotifications.cancelActive(context, alarmId)
-
-                // Re-arm from the persisted spec so the snoozed alarm keeps the
-                // original tone/title/level, only the instant moves.
+                // Read active/persisted spec BEFORE stopping the service (which clears activeAlarm).
                 val original = AlarmStore.getAllScheduled(context)
                     .firstOrNull { occurrenceKey.isNotEmpty() && it.occurrenceKey == occurrenceKey }
                     ?: AlarmStore.getActiveAlarm(context)
+
+                AlarmForegroundService.stop(context)
+                if (alarmId >= 0) AlarmNotifications.cancelActive(context, alarmId)
 
                 val snoozeSpec = buildSnoozeSpec(context, intent, original, minutes)
                 AlarmScheduler.scheduleAlarm(context, snoozeSpec)

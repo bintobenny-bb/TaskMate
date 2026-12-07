@@ -6,6 +6,7 @@ import '../../../core/utils/date_time_utils.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../shared/widgets/responsive_container.dart';
+import '../../tasks/providers/task_providers.dart';
 import '../../tasks/screens/task_details_screen.dart';
 import '../../tasks/widgets/priority_badge.dart';
 import '../models/delivered_notification.dart';
@@ -373,6 +374,28 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                 ref
                                     .read(deliveredHistoryProvider.notifier)
                                     .markRead(item.id);
+                              }
+                              if (item.taskId == 'test_alarm_task') {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Test Alarm verification — not linked to a saved task.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              final existing =
+                                  ref.read(taskByIdProvider(item.taskId));
+                              if (existing == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Task "${item.taskTitle}" is no longer in your task list.',
+                                    ),
+                                  ),
+                                );
+                                return;
                               }
                               Navigator.of(context).push(
                                 MaterialPageRoute(
